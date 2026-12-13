@@ -1,20 +1,32 @@
 package com.badlogic.gdx;
 
-import com.badlogic.gdx.graphics.OrthographicCamera;
-import com.badlogic.gdx.graphics.Texture;
-import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.graphics.g2d.TextureRegion;
-import com.badlogic.gdx.utils.ScreenUtils;
-import com.badlogic.gdx.math.MathUtils;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Scanner;
 import java.util.Set;
+
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.scenes.scene2d.Stage;
+import com.badlogic.gdx.scenes.scene2d.ui.Label;
+import com.badlogic.gdx.scenes.scene2d.ui.Skin;
+import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import com.badlogic.gdx.scenes.scene2d.ui.TextField;
+import com.badlogic.gdx.utils.ScreenUtils;
+import com.badlogic.gdx.utils.viewport.ScreenViewport;
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class Functions extends ApplicationAdapter {
     private SpriteBatch batch;
     private Texture image;
+    private BitmapFont font;
+    private Stage stage;
+    private Skin skin;
+    private TextField equationField;
     private TextureRegion hornetR;
     private float[][] graph;
     private int thickness;
@@ -24,18 +36,66 @@ public class Functions extends ApplicationAdapter {
     float graph_height;
     float graph_width;
     int num_points;
+    int graph_scale;
+    boolean graphing;
 
     @Override
     public void create() {
-
+        graphing = false;
         rotationSpeed = 0.5f;
         batch = new SpriteBatch();
         image = new Texture("libgdx.png");
         Texture hornet = new Texture("Horny.png");
         hornetR = new TextureRegion(hornet,200,0,1500,600);
-        num_points = 64;
+
+        font = new BitmapFont();
+        font.setColor(Color.WHITE);
+        font.getData().setScale(2.0f);
+
+        stage = new Stage(new ScreenViewport());
+        skin = new Skin(Gdx.files.internal("flat-earth/skin/flat-earth-ui.json"));
+        equationField = new TextField("", skin);
+        Table inputRow = new Table();
+        inputRow.setFillParent(true);
+        inputRow.top().left().pad(24);
+        inputRow.add(new Label("Input function", skin)).left().padRight(12);
+        inputRow.add(equationField).width(500).height(48);
+        stage.addActor(inputRow);
+        Gdx.input.setInputProcessor(stage);
+
+        graph_scale = 16;
+        num_points = 1024;
         graph = new float[num_points][4];
         counter = 0;
+        thickness = 10;
+
+        equationField.setTextFieldListener((field, key) -> {
+            if (key == '\n') {
+                String equation = field.getText().trim();
+                if (!equation.isEmpty()) {
+                    Node tree = createTree(equation, "x");
+                    float point = (float)evaluateTree(tree, "x",0);
+                    float lastX = 0;
+                    float increment = 20.0f/num_points;
+                    int index = 0;
+                    for (float i = -10; i < 10; i += increment) {
+                        float curr = (float) evaluateTree(tree, "x", i);
+                        float height = (float) Math.sqrt(Math.pow(curr - point, 2) + Math.pow((i - lastX), 2));
+                        float angle = (float) -(57.2958*Math.atan((i-lastX)/(curr-point)));
+                        System.out.println("Point: " + point + ", lastX: " + lastX+ ", angle: "+angle);
+                        //draw (Texture texture, float x, float y, float originX, float originY, float width, float height, float scaleX, float scaleY, float rotation, int srcX, int srcY, int srcWidth, int srcHeight, boolean flipX, boolean flipY)
+                        graph[index] = new float[] {lastX, point, height, angle};
+                        point = curr;
+                        lastX = i;
+                        index++;
+                    }
+                    graph_height = point-graph[0][1];
+                    graph_width = lastX-graph[0][0];
+                    graphing = true;
+                }
+            }
+        });
+        /* 
         Scanner input = new Scanner(System.in);
         System.out.print("What equation would you like to solve for: ");
         String equation = "";
@@ -95,42 +155,34 @@ public class Functions extends ApplicationAdapter {
             function = input.nextLine();
         }
         input.close();
-        thickness = 10;
-        float point = (float)evaluateTree(tree, "x",0);
-        float lastX = 0;
-        float increment = 20/num_points;
-        for (float i = -10; i < 10; i += increment) {
-            float curr = (float) evaluateTree(tree, "x", i);
-            float height = (float) Math.sqrt(Math.pow(curr - point, 2) + Math.pow((i - lastX), 2));
-            float angle = (float) -(57.2958*Math.atan((i-lastX)/(curr-point)));
-            System.out.println("Point: " + point + ", lastX: " + lastX+ ", angle: "+angle);
-            //draw (Texture texture, float x, float y, float originX, float originY, float width, float height, float scaleX, float scaleY, float rotation, int srcX, int srcY, int srcWidth, int srcHeight, boolean flipX, boolean flipY)
-            graph[(int) (i/increment)] = new float[] {lastX, point, height, angle};
-            point = curr;
-            lastX = i;
-        }
-        graph_height = point-graph[0][1];
-        graph_width = lastX-graph[0][0];
+        */
         System.out.println("Width: "+graph_width+", Height: "+ graph_height);
         cam = new OrthographicCamera(graph_width, graph_height);
-        //cam = new OrthographicCamera(1600, 800);
+        // cam = new OrthographicCamera(1600, 800);
         cam.position.set(graph_width / 2f, graph_height / 2f, 0);
-        //cam.position.set(300, 100, 0);
+        // cam.position.set(300, 100, 0);
         cam.update();
     }
 
     @Override
     public void render() {
-        handleInput();
+        //handleInput();
         cam.update();
         batch.setProjectionMatrix(cam.combined);
         ScreenUtils.clear(0.15f, 0.15f, 0.2f, 1f);
         batch.begin();
-        for (float[] floats : graph) {
-            batch.draw(hornetR, floats[0], floats[1],0, 0, thickness, graph_height/num_points, 1, 1, floats[3]);
+        if (graphing) {
+            
+            for (float[] floats : graph) {
+                batch.draw(hornetR, floats[0]*graph_scale+Gdx.graphics.getWidth()/2, floats[1]*graph_scale+Gdx.graphics.getHeight()/2, floats[2]*graph_scale/2, 0, thickness, floats[2], 1, graph_scale, floats[3]);
+            } 
         }
-        //batch.draw(hornetR, 0, 0, 50, 0, 100, 100, 1, 1, (int)(counter/30));
+
         batch.end();
+
+        stage.act(Gdx.graphics.getDeltaTime());
+        stage.draw();
+
         counter++;
     }
 
@@ -138,12 +190,16 @@ public class Functions extends ApplicationAdapter {
     public void dispose() {
         batch.dispose();
         image.dispose();
+        stage.dispose();
+        skin.dispose();
     }
     @Override
     public void resize(int width, int height) {
-        cam.viewportWidth = graph_width;
-        cam.viewportHeight = graph_height;
-        cam.update();
+        // cam.viewportWidth = graph_width;
+        // cam.viewportHeight = graph_height;
+        // cam.update();
+        cam.setToOrtho(false, width, height);
+        stage.getViewport().update( width, height, true);
     }
     private void handleInput() {
         if (Gdx.input.isKeyPressed(Input.Keys.A)) {

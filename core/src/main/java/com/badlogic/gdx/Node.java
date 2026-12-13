@@ -10,7 +10,7 @@ public class Node {
     public Node(String value) {
         this.value = value;
         layer = 0;
-        if (value.equals("0")) System.out.println(this);
+        if (value.equals("0")) System.out.println("0");
     }
     public Node(String value, int layer) {
         this.value = value;
